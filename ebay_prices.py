@@ -68,7 +68,9 @@ def get_token() -> str | None:
     if _token["value"] and time.time() < _token["expires_at"]:
         return _token["value"]
 
-    creds = f"{os.environ['EBAY_APP_ID']}:{os.environ['EBAY_CERT_ID']}"
+    # .strip(): a secret pasted into GitHub's textarea easily picks up a
+    # trailing newline or space, which eBay rejects as invalid_client (401).
+    creds = f"{os.environ['EBAY_APP_ID'].strip()}:{os.environ['EBAY_CERT_ID'].strip()}"
     basic = base64.b64encode(creds.encode()).decode()
     try:
         r = requests.post(
@@ -80,7 +82,11 @@ def get_token() -> str | None:
             data={"grant_type": "client_credentials", "scope": SCOPE},
             timeout=20,
         )
-        r.raise_for_status()
+        if not r.ok:
+            # eBay's error body says *why* (e.g. invalid_client); log it so a
+            # bad keyset is diagnosable from the Action log alone.
+            log.error(f"  eBay OAuth failed: {r.status_code} {r.text[:300]}")
+            return None
         payload = r.json()
     except Exception as exc:
         log.error(f"  eBay OAuth failed: {exc}")
