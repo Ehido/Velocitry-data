@@ -134,7 +134,7 @@ def extract_price(html: str, query: str = "") -> float | None:
     result that MATCHES `query`. Returns None if nothing matches - callers keep
     the previous price rather than publishing a wrong one.
     """
-    soup = BeautifulSoup(html, "lxml")
+    soup = BeautifulSoup(html, "html.parser")
     candidates = []          # (price, title) for results whose title matches
 
     # Each search result is a block containing a title link and a price.
