@@ -326,7 +326,8 @@ def update_prices() -> bool:
 
             log.info(f"  Checking ({condition}): {name}")
 
-            new_price = ebay_prices.lookup(search_query, condition, result_matches, token)
+            new_price = ebay_prices.lookup(search_query, condition, result_matches, token,
+                                           category=category_name)
 
             if new_price is None:
                 failed_count += 1
