@@ -16,6 +16,11 @@ on:
 
   # Also allow manual runs from the GitHub Actions tab (useful for testing)
   workflow_dispatch:
+    inputs:
+      report_only:
+        description: "Only produce price_report.csv as an artifact; commit nothing"
+        type: boolean
+        default: false
 
 jobs:
   update-prices:
@@ -53,10 +58,23 @@ jobs:
           EBAY_CERT_ID: ${{ secrets.EBAY_CERT_ID }}
         run: python scraper.py
 
+      # Report-only runs keep the CSV and JSON as a downloadable artifact so the
+      # numbers can be checked before anything is published.
+      - name: Upload price report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: price-report
+          path: |
+            price_report.csv
+            benchmarks.json
+          if-no-files-found: ignore
+
       # Step 5: If benchmarks.json changed, commit and push it back to GitHub
       # The 'if' check means we only commit when there's actually a change —
       # no empty "no-op" commits cluttering your history
       - name: Commit updated prices
+        if: ${{ !inputs.report_only }}
         run: |
           git config user.name  "Velocitry Price Bot"
           git config user.email "bot@velocitry.io"

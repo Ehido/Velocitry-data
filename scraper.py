@@ -277,6 +277,24 @@ def relabel_all(data: dict) -> None:
 
 
 # ── Main update function ─────────────────────────────────────────────────────
+def write_report(rows: list) -> None:
+    """CSV of new vs used per part, for checking the numbers by eye."""
+    import csv
+    with open("price_report.csv", "w", newline="", encoding="utf-8") as f:
+        w = csv.writer(f)
+        w.writerow(["category", "name", "new_p25", "new_n", "used_p25", "used_n",
+                    "used_vs_new_pct", "new_median", "used_median", "old_price"])
+        for cat, name, new, used, old in rows:
+            pct = round(used["price"] / new["price"] * 100) if new and used else ""
+            w.writerow([cat, name,
+                        new["price"] if new else "", new["n"] if new else 0,
+                        used["price"] if used else "", used["n"] if used else 0,
+                        pct,
+                        new["median"] if new else "", used["median"] if used else "",
+                        old or ""])
+    log.info("Wrote price_report.csv (%d rows)", len(rows))
+
+
 def update_prices() -> bool:
     # Load current benchmarks.json
     log.info(f"Loading {BENCHMARKS_FILE}")
@@ -294,6 +312,7 @@ def update_prices() -> bool:
     failed_count   = 0
     unchanged_count = 0
     skipped_legacy = 0
+    report_rows    = []
 
     # Loop through every category (gpus, cpus, rams)
     for category_name, products in data.items():
@@ -318,21 +337,31 @@ def update_prices() -> bool:
                 skipped_legacy += 1
                 continue
 
-            # Discontinued parts are priced from the used market rather than
-            # skipped. That is the whole reason for moving to eBay: 123 of the
-            # 161 graphics cards here are no longer sold new, and the old source
-            # could only ever price the handful that were.
-            condition = "new" if availability == "new" else "used"
-
-            log.info(f"  Checking ({condition}): {name}")
-
-            new_price = ebay_prices.lookup(search_query, condition, result_matches, token,
-                                           category=category_name)
-
-            if new_price is None:
-                failed_count += 1
+            # Every part is priced on BOTH markets, so the site can show what it
+            # costs new against what it goes for used. Discontinued parts will
+            # usually find no new listings, which is fine: that side stays empty.
+            log.info(f"  Checking: {name}")
+            quotes = {}
+            for cond in ("new", "used"):
+                quotes[cond] = ebay_prices.lookup(search_query, cond, result_matches, token,
+                                                  category=category_name)
                 time.sleep(REQUEST_DELAY_SECONDS)
+
+            for cond in ("new", "used"):
+                q = quotes[cond]
+                product[f"price_{cond}_gbp"] = q["price"] if q else None
+                product[f"price_{cond}_listings"] = q["n"] if q else 0
+            report_rows.append((category_name, name, quotes["new"], quotes["used"], old_price))
+
+            # The headline price drives the value ratio: new where the part is
+            # still sold new, otherwise the used price.
+            primary = quotes["new"] if availability == "new" else quotes["used"]
+            primary = primary or quotes["used"] or quotes["new"]
+            if primary is None:
+                failed_count += 1
                 continue
+            new_price = primary["price"]
+            product["price_source"] = "ebay_new" if primary is quotes["new"] else "ebay_used"
 
             # Sanity check — flag if price changed by more than SANITY_CHECK_PCT%
             if old_price:
@@ -363,8 +392,8 @@ def update_prices() -> bool:
                 log.info(f"  – No change: £{new_price}")
                 unchanged_count += 1
 
-            # Stay well inside the free Browse allowance of 5,000 calls a day
-            time.sleep(REQUEST_DELAY_SECONDS)
+
+    write_report(report_rows)
 
     # Re-assign price/performance labels by percentile within each category, so
     # the labels stay meaningful as prices move.
