@@ -347,6 +347,14 @@ def update_prices() -> bool:
                                                   category=category_name)
                 time.sleep(REQUEST_DELAY_SECONDS)
 
+            # A "new" price far below the used one is accessories that slipped
+            # through; far above it is scalper stock. Neither is a real new price.
+            if quotes["new"] and quotes["used"]:
+                ratio = quotes["new"]["price"] / quotes["used"]["price"]
+                if not 0.8 <= ratio <= 2.5:
+                    log.info(f"    new price rejected (new/used = {ratio:.2f})")
+                    quotes["new"] = None
+
             for cond in ("new", "used"):
                 q = quotes[cond]
                 product[f"price_{cond}_gbp"] = q["price"] if q else None

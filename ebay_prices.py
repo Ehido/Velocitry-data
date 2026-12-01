@@ -60,6 +60,10 @@ PAGE_LIMIT = 200
 # title that is not in the query means it is a different product.
 VARIANT_WORDS = {"ti", "super", "xt", "xtx", "gre", "x3d", "d"}
 
+# Below these a listing is an accessory (fan, backplate, bracket) whatever its
+# title says - eBay's graphics-card category is full of them.
+CATEGORY_MIN = {"gpus": 40.0, "cpus": 15.0, "rams": 10.0, "ssds": 10.0}
+
 # Listings further than this from the median are treated as mis-listings
 # (accessories, bundles, scalper prices) and dropped before pricing.
 TRIM_LOW, TRIM_HIGH = 0.5, 1.8
@@ -146,7 +150,7 @@ def listing_total(item: dict) -> float | None:
     return round(price + postage, 2)
 
 
-def usable_listings(items: list, query: str, matcher) -> list:
+def usable_listings(items: list, query: str, matcher, category: str | None = None) -> list:
     """Filter raw Browse results down to listings that plausibly are the product.
 
     Rejects parts/spares/accessory listings by title, anything outside a sane
@@ -164,7 +168,8 @@ def usable_listings(items: list, query: str, matcher) -> list:
         if (t_words & VARIANT_WORDS) - q_words:
             continue
         total = listing_total(item)
-        if total is None or not (SANE_MIN < total < SANE_MAX):
+        floor = max(SANE_MIN, CATEGORY_MIN.get(category, 0.0))
+        if total is None or not (floor < total < SANE_MAX):
             continue
         out.append((total, title))
     return out
@@ -243,7 +248,7 @@ def lookup(query: str, condition: str, matcher, token: str | None = None,
         log.warning(f"    eBay lookup failed for {query!r}: {exc}")
         return None
 
-    listings = usable_listings(items, query, matcher)
+    listings = usable_listings(items, query, matcher, category)
     result = choose_price(listings)
     if result is None:
         log.info(f"    {condition}: only {len(listings)} usable listing(s) for {query!r}")
