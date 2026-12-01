@@ -10,5 +10,19 @@
   },
   "assets": {
     "directory": "./dist"
+  },
+  // Mirrors the dashboard setting so a deploy does not switch logs back off.
+  "observability": {
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "invocation_logs": true,
+      "persist": true
+    },
+    "traces": {
+      "enabled": false,
+      "head_sampling_rate": 1,
+      "persist": true
+    }
   }
 }
