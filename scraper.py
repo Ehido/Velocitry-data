@@ -361,10 +361,11 @@ def update_prices() -> bool:
                 product[f"price_{cond}_listings"] = q["n"] if q else 0
             report_rows.append((category_name, name, quotes["new"], quotes["used"], old_price))
 
-            # The headline price drives the value ratio: new where the part is
-            # still sold new, otherwise the used price.
-            primary = quotes["new"] if availability == "new" else quotes["used"]
-            primary = primary or quotes["used"] or quotes["new"]
+            # The headline price is the USED price for now. eBay "new" listings
+            # for current parts are mostly scalper stock (an RTX 5090 at ~£7k in
+            # the 1 Dec 2026 test run), so new prices are stored for comparison
+            # but not shown until a retailer feed (Awin) supplies real ones.
+            primary = quotes["used"]
             if primary is None:
                 failed_count += 1
                 continue
