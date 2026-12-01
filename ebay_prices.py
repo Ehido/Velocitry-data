@@ -44,7 +44,9 @@ REJECT_TITLE = re.compile(
     r"\b(faulty|spares?|repair|not working|for parts|untested|no output|"
     r"box only|empty box|dead|broken|cracked|damaged|as is|read (the )?description|"
     r"replica|dummy|sticker|shroud only|backplate only|cooler only|water ?block|"
-    r"bracket|riser|cable|adapter|bundle of|joblot|job lot|mining rig)\b",
+    r"bracket|riser|cable|adapter|bundle of|joblot|job lot|mining rig|"
+    r"gaming pc|pc build|desktop pc|laptop|heatsink|heat sink|shroud|cover|"
+    r"thermal pads?|fan replacement|boxes|box)\b",
     re.I,
 )
 
@@ -52,6 +54,16 @@ MIN_LISTINGS = 3
 SANE_MIN = 5.0
 SANE_MAX = 10000.0
 PAGE_LIMIT = 50
+
+# eBay leaf categories per dataset section. Without these, a search for
+# "RTX 3070" also returns whole gaming PCs, laptops and empty boxes, and the
+# PCs drag the median price up two to three times (seen 29 Nov 2026).
+CATEGORY_IDS = {
+    "gpus": "27386",   # Computer Graphics Cards
+    "cpus": "164",     # CPUs/Processors
+    "rams": "170083",  # Memory (RAM)
+    "ssds": "175669",  # Solid State Drives
+}
 
 _token = {"value": None, "expires_at": 0.0}
 
@@ -68,7 +80,9 @@ def get_token() -> str | None:
     if _token["value"] and time.time() < _token["expires_at"]:
         return _token["value"]
 
-    creds = f"{os.environ['EBAY_APP_ID']}:{os.environ['EBAY_CERT_ID']}"
+    # .strip(): a secret pasted into GitHub's textarea easily picks up a
+    # trailing newline or space, which eBay rejects as invalid_client (401).
+    creds = f"{os.environ['EBAY_APP_ID'].strip()}:{os.environ['EBAY_CERT_ID'].strip()}"
     basic = base64.b64encode(creds.encode()).decode()
     try:
         r = requests.post(
@@ -80,7 +94,11 @@ def get_token() -> str | None:
             data={"grant_type": "client_credentials", "scope": SCOPE},
             timeout=20,
         )
-        r.raise_for_status()
+        if not r.ok:
+            # eBay's error body says *why* (e.g. invalid_client); log it so a
+            # bad keyset is diagnosable from the Action log alone.
+            log.error(f"  eBay OAuth failed: {r.status_code} {r.text[:300]}")
+            return None
         payload = r.json()
     except Exception as exc:
         log.error(f"  eBay OAuth failed: {exc}")
@@ -151,7 +169,8 @@ def choose_price(listings: list) -> float | None:
     return round(statistics.median(p for p, _ in listings), 2)
 
 
-def lookup(query: str, condition: str, matcher, token: str | None = None) -> float | None:
+def lookup(query: str, condition: str, matcher, token: str | None = None,
+           category: str | None = None) -> float | None:
     """Return a delivered GBP price for one product, or None if not determinable."""
     token = token or get_token()
     if not token:
@@ -170,7 +189,12 @@ def lookup(query: str, condition: str, matcher, token: str | None = None) -> flo
                 "X-EBAY-C-MARKETPLACE-ID": MARKETPLACE,
                 "Accept": "application/json",
             },
-            params={"q": query, "limit": PAGE_LIMIT, "filter": ",".join(filters)},
+            params={
+                "q": query,
+                "limit": PAGE_LIMIT,
+                "filter": ",".join(filters),
+                **({"category_ids": CATEGORY_IDS[category]} if category in CATEGORY_IDS else {}),
+            },
             timeout=25,
         )
         if r.status_code == 429:

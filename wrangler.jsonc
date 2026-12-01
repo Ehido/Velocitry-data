@@ -1,0 +1,14 @@
+// Cloudflare Workers Builds config for the live site (velocitry.app -> Worker "v8").
+// Without this file the build had no idea what to deploy and failed every time,
+// so velocitry.app stayed frozen on a hand-deployed copy from 22 Sep 2026.
+{
+  "name": "v8",
+  "compatibility_date": "2026-11-01",
+  // Bundle the front-end with the latest prices into dist/ before each deploy.
+  "build": {
+    "command": "rm -rf dist && mkdir dist && cp -r web/. dist/ && cp benchmarks.json dist/ && rm -f dist/*.md"
+  },
+  "assets": {
+    "directory": "./dist"
+  }
+}
